@@ -44,8 +44,7 @@ Matrix mat_mul(const Matrix &A, const Matrix &B){
     C.rows = A.rows;
     C.cols = B.cols;
 
-    int sum = 0;
-
+    double sum = 0;
     for (int k = 0; k < (int)A.rows; k++){
         for (int i = 0; i < (int)B.cols; i++){
             sum = 0;
@@ -55,7 +54,6 @@ Matrix mat_mul(const Matrix &A, const Matrix &B){
             C.data.push_back(sum);
         }
     }
-
     return C;
 }
 
@@ -70,7 +68,6 @@ Matrix mat_add(const Matrix &A, const Matrix &B){
     for (int i = 0; i < (int)C.len(); i++){
         C.data.push_back(A.data[i] + B.data[i]);
     }
-
     return C;
 }
 
@@ -85,16 +82,23 @@ Matrix mat_subtract(const Matrix &A, const Matrix &B){
     for (int i = 0; i < (int)C.len(); i++){
         C.data.push_back(A.data[i] - B.data[i]);
     }
-
     return C;
 }
 
-Matrix add_scalar(Matrix &A, const double b){
-    int n = A.len();
-    for (int i = 0; i < n; i++){
-        A.data[i] += b;
+Matrix add_scalar(const Matrix &A, const double b){
+    Matrix C = A;
+    for (double &x : C.data){
+        x += b;
     }
-    return A;
+    return C;
+}
+
+Matrix mul_scalar(const Matrix &A, const double s){
+    Matrix C = A;
+    for (double &x : C.data){
+        x *= s;
+    }
+    return C;
 }
 
 Matrix make_pred(const Matrix &W, const Matrix &X, const double b){
@@ -102,63 +106,72 @@ Matrix make_pred(const Matrix &W, const Matrix &X, const double b){
     return add_scalar(WX, b);
 }
 
-double compute_cost(Matrix &W, Matrix &X, double b, Matrix &Y){
+double compute_cost(const Matrix &W, const Matrix &X, double b, const Matrix &Y){
     double total_cost = 0;
     int m = X.rows;
 
-    Matrix err = mat_subtract(make_pred(W, X, b), Y);
+    Matrix err = mat_subtract(make_pred(W, X, b), transpose(Y));
 
     for (int i = 0; i < (int)err.len(); i++){
         total_cost += err.data[i] * err.data[i];
     }
-
     return total_cost / (2 * m);
 }
 
-pair<double, double> compute_gradient(Matrix &W, Matrix &X, double b, Matrix &Y){
-    Matrix err_w = mat_subtract(make_pred(W, X, b), Y);
-    err_w = mat_mul(err_w, X);
+pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, double b, const Matrix &Y){
+    Matrix err = mat_subtract(make_pred(W, X, b), transpose(Y));
+    Matrix dW = mat_mul(err, X);
 
-    Matrix err_b = mat_subtract(make_pred(W, X, b), Y);
-
-    pair<double, double> w_and_b;
-
-    int m = X.rows;
-    double total_w = 0;
-    double total_b = 0;
-    for (int i = 0; i < m; i++){
-        total_w += err_w.data[i];
-        total_b += err_b.data[i];
+    for (double &a : dW.data){
+        a /= X.rows;
     }
 
-    total_w /= m;
-    total_b /= m;
+    double db = 0;
+    for (double x : err.data){
+        db += x;
+    }
+    db /= X.rows;
+    return {dW, db};
+}
 
-    w_and_b.first = total_w;
-    w_and_b.second = total_b;
+pair<Matrix, double> gradient_descent(Matrix W, const Matrix &X, double b, const Matrix &Y, double alpha=0.01, int num_iters=2000){
+    for (int i = 0; i < num_iters; i++){
+        pair<Matrix, double> gradients = compute_gradient(W, X, b, Y);
+        Matrix dj_dw = mul_scalar(gradients.first, alpha);
+        double dj_db = gradients.second * alpha;
+        W = mat_subtract(W, dj_dw);
+        b -= dj_db;
+        if ((i+1) % (num_iters / 10) == 0){
+            cout << "Cost at iteration " << i+1 << ": " << compute_cost(W, X, b, Y) << '\n';
+        }
+    }
 
-    return w_and_b;
+    cout << "W found by gradient descent:\n";
+    print_mat(W);
+    cout << "b found by gradient descent: " << b;
+    return {W, b};
 }
 
 
 int main(){
     Matrix W;
-    W.rows = 1, W.cols = 3;
-    W.data = {5, 4, 6};
+    W.rows = 1, W.cols = 1;
+    W.data = {1};
 
     Matrix X;
-    X.rows = 2, X.cols = 3, X.data = {1, 2, 3, 4, 5, 6};
+    X.rows = 1, X.cols = 1, X.data = {6};
 
-    double b = 0.5;
+    double b = 0;
 
     Matrix Y;
-    Y.rows = 1, Y.cols = 2, Y.data = {5, 8};
+    Y.rows = 1, Y.cols = 1, Y.data = {12};
 
 
-    double total_cost = compute_cost(W, X, b, Y);
-    pair<double, double> p = compute_gradient(W, X, b, Y);
+    // double total_cost = compute_cost(W, X, b, Y);
+    // pair<double, double> p = compute_gradient(W, X, b, Y);
 
-    cout << p.first << ' ' << p.second;
+    pair<Matrix, double> res = gradient_descent(W, X, b, Y);
+
 }   
 
 
