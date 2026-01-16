@@ -10,6 +10,21 @@ struct Matrix{
     vector<double> data;
 };
 
+Matrix mat_create(const vector<vector<double>> &input){
+    Matrix A;
+    int m = input.size();
+    int n = input[0].size();
+    A.rows = m;
+    A.cols = n;
+
+    for (int i = 0; i < m; i++){
+        for (int j = 0; j < n; j++){
+            A.data.push_back(input[i][j]);
+        }
+    }
+    return A;
+}   
+
 Matrix transpose(const Matrix &A){
     Matrix T;
     int rows = A.cols;
@@ -101,16 +116,28 @@ Matrix mul_scalar(const Matrix &A, const double s){
     return C;
 }
 
-Matrix make_pred(const Matrix &W, const Matrix &X, const double b){
-    Matrix WX = mat_mul(W, transpose(X));
+Matrix make_lin_pred(const Matrix &W, const Matrix &X, const double b){
+    Matrix WX = mat_mul(X, transpose(W));
     return add_scalar(WX, b);
 }
 
-double compute_cost(const Matrix &W, const Matrix &X, double b, const Matrix &Y){
+Matrix make_sig_pred(const Matrix &W, const Matrix &X, const double b){
+    Matrix pred = make_lin_pred(W, X, b);
+    Matrix p;
+    p.rows = pred.rows;
+    p.cols = pred.cols;
+
+    for (int i = 0; i < (int)p.len(); i++){
+        p.data.push_back(1 / (1 + exp(-pred.data[i])));
+    }
+    return p; 
+}
+
+double compute_lin_cost(const Matrix &W, const Matrix &X, const double b, const Matrix &Y){
     double total_cost = 0;
     int m = X.rows;
 
-    Matrix err = mat_subtract(make_pred(W, X, b), transpose(Y));
+    Matrix err = mat_subtract(make_lin_pred(W, X, b), Y);
 
     for (int i = 0; i < (int)err.len(); i++){
         total_cost += err.data[i] * err.data[i];
@@ -118,9 +145,34 @@ double compute_cost(const Matrix &W, const Matrix &X, double b, const Matrix &Y)
     return total_cost / (2 * m);
 }
 
-pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, double b, const Matrix &Y){
-    Matrix err = mat_subtract(make_pred(W, X, b), transpose(Y));
-    Matrix dW = mat_mul(err, X);
+double compute_sig_cost(const Matrix &W, const Matrix &X, const double b, Matrix Y){
+    int m = Y.rows;
+
+    Matrix p = make_sig_pred(W, X, b);
+    Matrix log_p = p;
+    for (auto &a : log_p.data){
+        a = log(a);
+    }
+
+    double first_half = mat_mul(transpose(Y), log_p).data[0];
+
+    for (int i = 0; i < m; i++){
+        Y.data[i] = 1 - Y.data[i];
+        p.data[i] = log(1 - p.data[i]);
+    }
+    double second_half = mat_mul(transpose(Y), p).data[0];
+
+    return -(first_half + second_half) / Y.rows;
+}
+
+pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, double b, const Matrix &Y, const string model){
+    Matrix err;
+    if (model == "lin"){
+        err = mat_subtract(make_lin_pred(W, X, b), Y);
+    } else if (model == "sig"){
+        err = mat_subtract(make_sig_pred(W, X, b), Y);
+    }
+    Matrix dW = mat_mul(transpose(err), X);
 
     for (double &a : dW.data){
         a /= X.rows;
@@ -134,15 +186,20 @@ pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, double b, cons
     return {dW, db};
 }
 
-pair<Matrix, double> gradient_descent(Matrix W, const Matrix &X, double b, const Matrix &Y, double alpha=0.01, int num_iters=2000){
+pair<Matrix, double> gradient_descent(Matrix W, const Matrix &X, double b, const Matrix &Y, const string model="lin", double alpha=0.05, int num_iters=500){
     for (int i = 0; i < num_iters; i++){
-        pair<Matrix, double> gradients = compute_gradient(W, X, b, Y);
+        pair<Matrix, double> gradients = compute_gradient(W, X, b, Y, model);
         Matrix dj_dw = mul_scalar(gradients.first, alpha);
         double dj_db = gradients.second * alpha;
         W = mat_subtract(W, dj_dw);
         b -= dj_db;
         if ((i+1) % (num_iters / 10) == 0){
-            cout << "Cost at iteration " << i+1 << ": " << compute_cost(W, X, b, Y) << '\n';
+            cout << "Cost at iteration " << i+1 << ": ";
+            if (model == "lin"){
+                cout << compute_lin_cost(W, X, b, Y) << '\n';
+            } else if (model == "sig"){
+                cout << compute_sig_cost(W, X, b, Y) << '\n';
+            }
         }
     }
 
@@ -154,25 +211,14 @@ pair<Matrix, double> gradient_descent(Matrix W, const Matrix &X, double b, const
 
 
 int main(){
-    Matrix W;
-    W.rows = 1, W.cols = 1;
-    W.data = {1};
 
-    Matrix X;
-    X.rows = 1, X.cols = 1, X.data = {6};
+    Matrix W = mat_create({{1, 2}});
+    Matrix X = mat_create({{1, 2}, {2, 4}});
+    Matrix Y = mat_create({{5}, {10}});
+    double b = 5;
 
-    double b = 0;
-
-    Matrix Y;
-    Y.rows = 1, Y.cols = 1, Y.data = {12};
-
-
-    // double total_cost = compute_cost(W, X, b, Y);
-    // pair<double, double> p = compute_gradient(W, X, b, Y);
-
-    pair<Matrix, double> res = gradient_descent(W, X, b, Y);
-
-}   
+    pair<Matrix, double> p = gradient_descent(W, X, b, Y, "lin");
+}
 
 
 
