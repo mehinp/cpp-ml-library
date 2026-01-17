@@ -230,7 +230,7 @@ Matrix make_sig_pred(const Matrix &W, const Matrix &X, const vector<double> b){
     return p; 
 }
 
-vector<double> vec_mul(vector<double> &b, double scalar){
+vector<double> vec_mul(const vector<double> &b, const double scalar){
     vector<double> out = b;
     for (double &x : out){
         x *= scalar;
@@ -238,10 +238,10 @@ vector<double> vec_mul(vector<double> &b, double scalar){
     return out;
 }
 
-vector<double> vec_subtract(vector<double> &b, double scalar){
-    vector<double> out = b;
-    for (double &x : out){
-        x -= scalar;
+vector<double> vec_subtract(vector<double> &a, vector<double> &b){
+    vector<double> out = a;
+    for (int i = 0; i < (int)out.size(); i++){
+        out[i] -= b[i];
     }
     return out; 
 }
@@ -299,30 +299,28 @@ pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, vector<double>
     return {dW, db};
 }
 
-pair<Matrix, vector<double>> compute_gradient(Matrix &W, const Matrix &pred, const Matrix &input, vector<double> b, const Matrix &Y){
-    Matrix err;
+pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_prev){
     // if (model == "lin"){
     //     err = mat_subtract(make_lin_pred(W, X, b), Y);
     // } else if (model == "sig"){
     //     err = mat_subtract(make_sig_pred(W, X, b), Y);
     // }
     
-    err = mat_subtract(pred, Y);
-    Matrix dW = mat_mul(transpose(err), input);
+    Matrix dW = mat_mul(transpose(dZ), A_prev);
 
     for (double &a : dW.data){
-        a /= input.rows;
+        a /= A_prev.rows; 
     }
 
-    int m = pred.rows;
-    int n = pred.cols;
+    int m = dZ.rows;
+    int n = dZ.cols;
 
     vector<double> db(n, 0.0);
 
     // # cols in pred = # neurons in layer = size of bias vector
     for (int j = 0; j < n; j++){
         for (int i = 0; i < m; i++){
-            db[j] += err.data[i * n + j];
+            db[j] += dZ.data[i * n + j];
         }
         db[j] /= m;
     }
@@ -387,15 +385,48 @@ Matrix forward_nn(NeuralNet &NN, const Matrix &X){
 
 Matrix backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
     int m = NN.get_num_layers();
+    Matrix W_next; 
+    Matrix A; 
+    Matrix A_prev;  
+    Matrix dZ_next;
+    Matrix dZ;
+    pair<Matrix, vector<double>> grads;
+    vector<double> b; 
+
     for (int i = m-1; i >= 0; i--){
-        Matrix pred = NN.get_pred(i);
+        A = NN.get_pred(i);
+        A_prev = NN.get_input(i);
+
+        if (i == m-1){
+            dZ = mat_subtract(A, Y);
+            grads = compute_gradient(dZ, A_prev);
+
+            dZ_next = dZ;
+        } else {
+            W_next = NN.get_weights(i+1);
+            dZ = mat_mul(dZ_next, W_next);
+
+            if (NN.get_activation(i) == "sig"){
+                A = NN.get_pred(i);
+                for (int i = 0; i < (int)A.len(); i++){
+                    dZ.data[i] *= (A.data[i] * (1 - A.data[i]));
+                }
+            }
+
+            dZ_next = dZ; 
+            grads = compute_gradient(dZ, A_prev);
+        }
+
         Matrix W = NN.get_weights(i);
-        Matrix inp = NN.get_input(i);
         vector<double> b = NN.get_biases(i);
 
-        pair<Matrix, vector<double>> gradients = compute_gradient(W, pred, inp, b, Y);
-        Matrix new_weights = mat_subtract(W, mul_scalar(gradients.first, alpha));
-        vector<double> new_biases = vec_mul(gradients.second, alpha);
+        Matrix new_weights = mat_subtract(W, mul_scalar(grads.first, alpha));
+
+        vector<double> scaled_b = b;
+        for (double &val : b){
+            val *= alpha;
+        }
+        vector<double> new_biases = vec_subtract(b, scaled_b);
         NN.set_weights(i, new_weights);
         NN.set_biases(i, new_biases);
     }
@@ -406,7 +437,7 @@ Matrix backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
 int main(){
 
     Matrix X = mat_create({{1, 4, 7, 10}, {2, 5, 8, 11},{3, 6, 9, 12}});
-    Matrix Y = mat_create({{1}, {1}, {1}});
+    Matrix Y = mat_create({{1}, {0}, {0}});
 
     // pair<Matrix, double> p = gradient_descent(W, X, b, Y, "lin");
     vector<int> neurons = {4, 3, 1};
@@ -414,10 +445,22 @@ int main(){
 
     NeuralNet nn(3, neurons, activations, X);
 
-    Matrix p = forward_nn(nn, X);
-    Matrix back = backward_nn(nn, Y, 0.01);
+    int n = 100;
+    while (n--){
+        Matrix p = forward_nn(nn, X);
+        Matrix back = backward_nn(nn, Y, 0.01);
+    }
 
-    print_mat(p);
+
+    for (int i = 0; i < 3; i++){
+        print_mat(nn.get_weights(i));
+        cout << '\n';
+        vector<double> bias = nn.get_biases(i);
+        for (int i = 0; i < (int)bias.size(); i++){
+            cout << bias[i] << '\n';
+        }
+        cout << '\n';
+    }
 }
 
 
