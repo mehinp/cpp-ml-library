@@ -1,4 +1,5 @@
 .vscode
 ./build
 *.out
-main.dSYM
+main.dSYM/Contents
+main.dsYm

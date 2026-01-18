@@ -10,9 +10,12 @@ struct Matrix{
     vector<double> data;
 };
 
-Matrix fill_data(Matrix &A, double value=1.0){
+Matrix fill_data(Matrix &A){
+    random_device rd;
+    mt19937 gen(rd());
+    uniform_int_distribution<> dist(-1.0, 1.0);
     for (int i = 0; i < (int)A.len(); i++){
-        A.data.push_back(value);
+        A.data.push_back(dist(gen));
     }
     return A;
 }
@@ -141,7 +144,7 @@ void print_mat(const Matrix &A){
 
 Matrix mat_mul(const Matrix &A, const Matrix &B){
     if (A.cols != B.rows){
-        throw runtime_error("Cannot multiply: incompatible matrices");
+        throw runtime_error("Cannot multiply - incompatible matrices");
     }
 
     Matrix C;
@@ -163,7 +166,7 @@ Matrix mat_mul(const Matrix &A, const Matrix &B){
 
 Matrix mat_add(const Matrix &A, const Matrix &B){
     if (A.rows != B.rows || (A.cols != B.cols)){
-        throw runtime_error("Cannot add: incompatible matrices");
+        throw runtime_error("Cannot add - incompatible matrices");
     }
 
     Matrix C;
@@ -177,7 +180,7 @@ Matrix mat_add(const Matrix &A, const Matrix &B){
 
 Matrix mat_subtract(const Matrix &A, const Matrix &B){
     if (A.rows != B.rows || (A.cols != B.cols)){
-        throw runtime_error("Cannot subtract: incompatible matrices");
+        throw runtime_error("Cannot subtract - incompatible matrices");
     }
 
     Matrix C;
@@ -238,7 +241,7 @@ vector<double> vec_mul(const vector<double> &b, const double scalar){
     return out;
 }
 
-vector<double> vec_subtract(vector<double> &a, vector<double> &b){
+vector<double> vec_subtract(const vector<double> &a, const vector<double> &b){
     vector<double> out = a;
     for (int i = 0; i < (int)out.size(); i++){
         out[i] -= b[i];
@@ -246,9 +249,9 @@ vector<double> vec_subtract(vector<double> &a, vector<double> &b){
     return out; 
 }
 
-double compute_lin_cost(const Matrix &W, const Matrix &X, vector<double> b, const Matrix &Y){
+double mse_loss(const Matrix &W, const Matrix &X, vector<double> b, const Matrix &Y){
     double total_cost = 0;
-    int m = X.rows;
+    int m = Y.rows;
 
     Matrix err = mat_subtract(make_lin_pred(W, X, b), Y);
 
@@ -258,7 +261,18 @@ double compute_lin_cost(const Matrix &W, const Matrix &X, vector<double> b, cons
     return total_cost / (2 * m);
 }
 
-double compute_sig_cost(const Matrix &W, const Matrix &X, vector<double> b, Matrix Y){
+double mse_loss(const Matrix &pred, const Matrix &Y){
+    double total_cost = 0;
+    int m = Y.rows;
+
+    Matrix err = mat_subtract(pred, Y);
+    for (int i = 0; i < (int)err.len(); i++){
+        total_cost += err.data[i] * err.data[i];
+    }
+    return total_cost / (2 * m);
+}   
+
+double bce_loss(const Matrix &W, const Matrix &X, vector<double> b, Matrix Y){
     int m = Y.rows;
 
     Matrix p = make_sig_pred(W, X, b);
@@ -274,6 +288,24 @@ double compute_sig_cost(const Matrix &W, const Matrix &X, vector<double> b, Matr
         p.data[i] = log(1 - p.data[i]);
     }
     double second_half = mat_mul(transpose(Y), p).data[0];
+
+    return -(first_half + second_half) / Y.rows;
+}
+
+double bce_loss(Matrix pred, Matrix Y){
+    int m = Y.rows;
+    Matrix log_p = pred;
+    for (auto &a : log_p.data){
+        a = log(a);
+    }
+
+    double first_half = mat_mul(transpose(Y), log_p).data[0];
+
+    for (int i = 0; i < m; i++){
+        Y.data[i] = 1 - Y.data[i];
+        pred.data[i] = log(1 - pred.data[i]);
+    }
+    double second_half = mat_mul(transpose(Y), pred).data[0];
 
     return -(first_half + second_half) / Y.rows;
 }
@@ -299,13 +331,7 @@ pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, vector<double>
     return {dW, db};
 }
 
-pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_prev){
-    // if (model == "lin"){
-    //     err = mat_subtract(make_lin_pred(W, X, b), Y);
-    // } else if (model == "sig"){
-    //     err = mat_subtract(make_sig_pred(W, X, b), Y);
-    // }
-    
+pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_prev){    
     Matrix dW = mat_mul(transpose(dZ), A_prev);
 
     for (double &a : dW.data){
@@ -317,7 +343,6 @@ pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_
 
     vector<double> db(n, 0.0);
 
-    // # cols in pred = # neurons in layer = size of bias vector
     for (int j = 0; j < n; j++){
         for (int i = 0; i < m; i++){
             db[j] += dZ.data[i * n + j];
@@ -329,33 +354,33 @@ pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_
     return {dW, db};
 }
 
-pair<Matrix, vector<double>> gradient_descent(Matrix W, const Matrix &X, vector<double> b, const Matrix &Y, const string model="lin", double alpha=0.05, int num_iters=500){
-    for (int i = 0; i < num_iters; i++){
-        pair<Matrix, double> gradients = compute_gradient(W, X, b, Y, model);
-        Matrix dj_dw = mul_scalar(gradients.first, alpha);
-        double dj_db = gradients.second * alpha;
-        W = mat_subtract(W, dj_dw);
-        for (double &val : b){
-            val -= dj_db;
-        }
-        if ((i+1) % (num_iters / 10) == 0){
-            cout << "Cost at iteration " << i+1 << ": ";
-            if (model == "lin"){
-                cout << compute_lin_cost(W, X, b, Y) << '\n';
-            } else if (model == "sig"){
-                cout << compute_sig_cost(W, X, b, Y) << '\n';
-            }
-        }
-    }
+// pair<Matrix, vector<double>> gradient_descent(Matrix W, const Matrix &X, vector<double> b, const Matrix &Y, const string model="lin", double alpha=0.05, int num_iters=500){
+//     for (int i = 0; i < num_iters; i++){
+//         pair<Matrix, double> gradients = compute_gradient(W, X, b, Y, model);
+//         Matrix dj_dw = mul_scalar(gradients.first, alpha);
+//         double dj_db = gradients.second * alpha;
+//         W = mat_subtract(W, dj_dw);
+//         for (double &val : b){
+//             val -= dj_db;
+//         }
+//         if ((i+1) % (num_iters / 10) == 0){
+//             cout << "Cost at iteration " << i+1 << ": ";
+//             if (model == "lin"){
+//                 cout << mse_loss(W, X, b, Y) << '\n';
+//             } else if (model == "sig"){
+//                 cout << bce_loss(W, X, b, Y) << '\n';
+//             }
+//         }
+//     }
 
-    cout << "W found by gradient descent:\n";
-    print_mat(W);
-    cout << "b found by gradient descent: ";
-    for (double x : b){
-        cout << x << ' '; 
-    }
-    return {W, b};
-}
+//     cout << "W found by gradient descent:\n";
+//     print_mat(W);
+//     cout << "b found by gradient descent: ";
+//     for (double x : b){
+//         cout << x << ' '; 
+//     }
+//     return {W, b};
+// }
 
 
 Matrix forward_nn(NeuralNet &NN, const Matrix &X){
@@ -383,7 +408,7 @@ Matrix forward_nn(NeuralNet &NN, const Matrix &X){
     return prev;
 }
 
-Matrix backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
+void backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
     int m = NN.get_num_layers();
     Matrix W_next; 
     Matrix A; 
@@ -413,46 +438,81 @@ Matrix backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
                 }
             }
 
-            dZ_next = dZ; 
             grads = compute_gradient(dZ, A_prev);
+            dZ_next = dZ;
         }
 
         Matrix W = NN.get_weights(i);
         vector<double> b = NN.get_biases(i);
 
         Matrix new_weights = mat_subtract(W, mul_scalar(grads.first, alpha));
+        vector<double> new_biases = vec_subtract(b, vec_mul(grads.second, alpha));
 
-        vector<double> scaled_b = b;
-        for (double &val : b){
-            val *= alpha;
-        }
-        vector<double> new_biases = vec_subtract(b, scaled_b);
         NN.set_weights(i, new_weights);
         NN.set_biases(i, new_biases);
     }
-
-    return NN.get_weights(0);
 }
+
+void train_neural_net(NeuralNet &NN, const Matrix &X, const Matrix &Y, double alpha=0.01, int num_epochs=100){
+    int num_layers = NN.get_num_layers();
+    string ll_activation = NN.get_activation(num_layers - 1);
+
+    for (int i = 0; i < num_epochs; i++){
+        Matrix pred = forward_nn(NN, X);
+        // print_mat(pred);
+        // cout << '\n';
+        if ((i + 1) % (num_epochs / 50) == 0){
+            
+            if (ll_activation == "lin"){
+                cout << "Cost at epoch " << i+1 << ": " << mse_loss(pred, Y) << '\n';
+            } else if (ll_activation == "sig"){
+                cout << "Cost at epoch " << i+1 << ": "<< bce_loss(pred, Y) << '\n';
+            }
+        }
+        backward_nn(NN, Y, alpha);
+    }
+}
+
 
 int main(){
 
-    Matrix X = mat_create({{1, 4, 7, 10}, {2, 5, 8, 11},{3, 6, 9, 12}});
-    Matrix Y = mat_create({{1}, {0}, {0}});
+    Matrix X = mat_create({
+    { 2,  5,  7, 11},
+    { 3,  6,  8, 12},
+    { 4,  7,  9, 13},
+    { 5,  8, 10, 14},
+    { 6,  9, 11, 15},
+    { 7, 10, 12, 16},
+    { 8, 11, 13, 17},
+    { 9, 12, 14, 18},
+    {10, 13, 15, 19},
+    {11, 14, 16, 20},
+});
+
+Matrix Y = mat_create({
+    {1},
+    {1},
+    {1},
+    {1},
+    {1},
+    {0},
+    {0},
+    {0},
+    {0},
+    {0},
+});
+
 
     // pair<Matrix, double> p = gradient_descent(W, X, b, Y, "lin");
-    vector<int> neurons = {4, 3, 1};
-    vector<string> activations = {"sig", "sig", "sig"};
+    vector<int> neurons = {5, 1};
+    vector<string> activations = {"lin", "sig"};
 
-    NeuralNet nn(3, neurons, activations, X);
+    NeuralNet nn(2, neurons, activations, X);
 
-    int n = 100;
-    while (n--){
-        Matrix p = forward_nn(nn, X);
-        Matrix back = backward_nn(nn, Y, 0.01);
-    }
+    
+    train_neural_net(nn, X, Y, 0.01, 500);
 
-
-    for (int i = 0; i < 3; i++){
+    for (int i = 0; i < (int)neurons.size(); i++){
         print_mat(nn.get_weights(i));
         cout << '\n';
         vector<double> bias = nn.get_biases(i);
@@ -461,6 +521,19 @@ int main(){
         }
         cout << '\n';
     }
+
+    // Matrix W;
+    // W.rows = 1;
+    // W.cols = 4;
+    // for (int i = 0; i < (int)W.len(); i++){
+    //     W.data[i] = 1;
+    // }
+
+    // vector<double> b = {0};
+
+    // auto p = gradient_descent(W, X, b, Y, "sig", 0.05, 500);
+
+
 }
 
 
