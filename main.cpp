@@ -35,6 +35,12 @@ class NeuralNet{
             }
             this->num_layers = num_layers;
             for (int i = 0; i < num_layers; i++){
+                if (i < num_layers - 1 && activations[i] == "softmax"){
+                    throw runtime_error("Avoid using softmax in hidden layers");
+                }
+                if (!(activations[i] == "relu" || activations[i] == "lin" || activations[i] == "softmax" || activations[i] == "sig")){
+                    throw runtime_error(string("Invalid activation function: \"") + activations[i] + string("\""));
+                }
                 this->details[i] = {neurons[i], activations[i]};
                 Matrix A;
                 A.rows = neurons[i];
@@ -259,19 +265,7 @@ vector<double> vec_subtract(const vector<double> &a, const vector<double> &b){
     return out; 
 }
 
-double mse_loss(const Matrix &W, const Matrix &X, vector<double> b, const Matrix &Y){
-    double total_cost = 0;
-    int m = Y.rows;
-
-    Matrix err = mat_subtract(make_lin_pred(W, X, b), Y);
-
-    for (int i = 0; i < (int)err.len(); i++){
-        total_cost += err.data[i] * err.data[i];
-    }
-    return total_cost / (2 * m);
-}
-
-double mse_loss(const Matrix &pred, const Matrix &Y){
+double mse_cost(const Matrix &pred, const Matrix &Y){
     double total_cost = 0;
     int m = Y.rows;
 
@@ -282,27 +276,7 @@ double mse_loss(const Matrix &pred, const Matrix &Y){
     return total_cost / (2 * m);
 }   
 
-double bce_loss(const Matrix &W, const Matrix &X, vector<double> b, Matrix Y){
-    int m = Y.rows;
-
-    Matrix p = make_sig_pred(W, X, b);
-    Matrix log_p = p;
-    for (auto &a : log_p.data){
-        a = log(a);
-    }
-
-    double first_half = mat_mul(transpose(Y), log_p).data[0];
-
-    for (int i = 0; i < m; i++){
-        Y.data[i] = 1 - Y.data[i];
-        p.data[i] = log(1 - p.data[i]);
-    }
-    double second_half = mat_mul(transpose(Y), p).data[0];
-
-    return -(first_half + second_half) / Y.rows;
-}
-
-double bce_loss(Matrix pred, Matrix Y){
+double bce_cost(Matrix pred, Matrix Y){
     int m = Y.rows;
     Matrix log_p = pred;
     for (auto &a : log_p.data){
@@ -319,6 +293,18 @@ double bce_loss(Matrix pred, Matrix Y){
 
     return -(first_half + second_half) / Y.rows;
 }
+
+double ce_cost(const Matrix &pred, const Matrix &Y){
+    Matrix log_p = pred;
+
+    for (auto &a : log_p.data){
+        a = log(a);
+    }
+
+    double res = mat_mul(transpose(Y), log_p).data[0];
+    return res;
+} 
+
 
 pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, vector<double> b, const Matrix &Y, const string model){
     Matrix err;
@@ -363,35 +349,6 @@ pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_
   
     return {dW, db};
 }
-
-// pair<Matrix, vector<double>> gradient_descent(Matrix W, const Matrix &X, vector<double> b, const Matrix &Y, const string model="lin", double alpha=0.05, int num_iters=500){
-//     for (int i = 0; i < num_iters; i++){
-//         pair<Matrix, double> gradients = compute_gradient(W, X, b, Y, model);
-//         Matrix dj_dw = mul_scalar(gradients.first, alpha);
-//         double dj_db = gradients.second * alpha;
-//         W = mat_subtract(W, dj_dw);
-//         for (double &val : b){
-//             val -= dj_db;
-//         }
-//         if ((i+1) % (num_iters / 10) == 0){
-//             cout << "Cost at iteration " << i+1 << ": ";
-//             if (model == "lin"){
-//                 cout << mse_loss(W, X, b, Y) << '\n';
-//             } else if (model == "sig"){
-//                 cout << bce_loss(W, X, b, Y) << '\n';
-//             }
-//         }
-//     }
-
-//     cout << "W found by gradient descent:\n";
-//     print_mat(W);
-//     cout << "b found by gradient descent: ";
-//     for (double x : b){
-//         cout << x << ' '; 
-//     }
-//     return {W, b};
-// }
-
 
 Matrix forward_nn(NeuralNet &NN, const Matrix &X){
     int m = NN.get_num_layers();
@@ -481,12 +438,15 @@ void train_neural_net(NeuralNet &NN, const Matrix &X, const Matrix &Y, double al
         // print_mat(pred);
         // cout << '\n';
         if ((i + 1) % (num_epochs / 500) == 0){
-            
+            cout << "Cost at epoch " << i+1 << ": ";
             if (ll_activation == "lin" || ll_activation == "relu"){
-                cout << "Cost at epoch " << i+1 << ": " << mse_loss(pred, Y) << '\n';
+                cout << mse_cost(pred, Y);
             } else if (ll_activation == "sig"){
-                cout << "Cost at epoch " << i+1 << ": "<< bce_loss(pred, Y) << '\n';
-            } 
+                cout << bce_cost(pred, Y);
+            } else if (ll_activation == "softmax"){
+                cout << ce_cost(pred, Y);
+            }
+            cout << '\n';
         }
         backward_nn(NN, Y, alpha);
     }
@@ -524,7 +484,7 @@ Matrix Y = mat_create({
 
     // pair<Matrix, double> p = gradient_descent(W, X, b, Y, "lin");
     vector<int> neurons = {3, 1};
-    vector<string> activations = {"relu", "sig"};
+    vector<string> activations = {"relu", "relu", "softmax"};
 
     NeuralNet nn(2, neurons, activations, X);
 
@@ -554,6 +514,3 @@ Matrix Y = mat_create({
 
 
 }
-
-
-
