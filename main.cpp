@@ -302,7 +302,7 @@ double ce_cost(const Matrix &pred, const Matrix &Y){
     }
 
     double res = mat_mul(transpose(Y), log_p).data[0];
-    return res;
+    return res / Y.rows;
 } 
 
 
