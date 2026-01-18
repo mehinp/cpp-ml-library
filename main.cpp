@@ -233,6 +233,16 @@ Matrix make_sig_pred(const Matrix &W, const Matrix &X, const vector<double> b){
     return p; 
 }
 
+Matrix make_relu_pred(const Matrix &W, const Matrix &X, const vector<double> b){
+    Matrix relu_pred = make_lin_pred(W, X, b);
+    
+    for (int i = 0; i < (int)relu_pred.len(); i++){
+        relu_pred.data[i] = max(0.0, relu_pred.data[i]);
+    }
+
+    return relu_pred;
+}
+
 vector<double> vec_mul(const vector<double> &b, const double scalar){
     vector<double> out = b;
     for (double &x : out){
@@ -401,6 +411,8 @@ Matrix forward_nn(NeuralNet &NN, const Matrix &X){
             pred = make_lin_pred(weights, prev, bias);
         } else if (activation == "sig"){
             pred = make_sig_pred(weights, prev, bias);
+        } else if (activation == "relu"){
+            pred = make_relu_pred(weights, prev, bias);
         }
         NN.set_pred(i, pred); 
         prev = pred;
@@ -433,8 +445,15 @@ void backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
 
             if (NN.get_activation(i) == "sig"){
                 A = NN.get_pred(i);
-                for (int i = 0; i < (int)A.len(); i++){
-                    dZ.data[i] *= (A.data[i] * (1 - A.data[i]));
+                for (int j = 0; j < (int)A.len(); j++){
+                    dZ.data[j] *= (A.data[j] * (1 - A.data[j]));
+                }
+            } else if (NN.get_activation(i) == "relu"){
+                A = NN.get_pred(i);
+                for (int j = 0; j < (int)A.len(); j++){
+                    if (A.data[j] <= 0){
+                        dZ.data[j] = 0;
+                    }
                 }
             }
 
@@ -453,7 +472,7 @@ void backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
     }
 }
 
-void train_neural_net(NeuralNet &NN, const Matrix &X, const Matrix &Y, double alpha=0.01, int num_epochs=100){
+void train_neural_net(NeuralNet &NN, const Matrix &X, const Matrix &Y, double alpha=0.01, int num_epochs=250){
     int num_layers = NN.get_num_layers();
     string ll_activation = NN.get_activation(num_layers - 1);
 
@@ -461,13 +480,13 @@ void train_neural_net(NeuralNet &NN, const Matrix &X, const Matrix &Y, double al
         Matrix pred = forward_nn(NN, X);
         // print_mat(pred);
         // cout << '\n';
-        if ((i + 1) % (num_epochs / 50) == 0){
+        if ((i + 1) % (num_epochs / 500) == 0){
             
-            if (ll_activation == "lin"){
+            if (ll_activation == "lin" || ll_activation == "relu"){
                 cout << "Cost at epoch " << i+1 << ": " << mse_loss(pred, Y) << '\n';
             } else if (ll_activation == "sig"){
                 cout << "Cost at epoch " << i+1 << ": "<< bce_loss(pred, Y) << '\n';
-            }
+            } 
         }
         backward_nn(NN, Y, alpha);
     }
@@ -504,8 +523,8 @@ Matrix Y = mat_create({
 
 
     // pair<Matrix, double> p = gradient_descent(W, X, b, Y, "lin");
-    vector<int> neurons = {5, 1};
-    vector<string> activations = {"lin", "sig"};
+    vector<int> neurons = {3, 1};
+    vector<string> activations = {"relu", "sig"};
 
     NeuralNet nn(2, neurons, activations, X);
 
