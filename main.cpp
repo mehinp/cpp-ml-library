@@ -11,10 +11,11 @@ struct Matrix{
     vector<double> data;
 };
 
-Matrix fill_data(Matrix &A){
+
+Matrix fill_rand_data(Matrix &A){
     random_device rd;
     mt19937 gen(rd());
-    uniform_int_distribution<> dist(-1.0, 1.0);
+    normal_distribution<> dist(0.0, sqrt(2.0 / A.cols)); // He initialization
     for (int i = 0; i < (int)A.len(); i++){
         A.data.push_back(dist(gen));
     }
@@ -50,7 +51,7 @@ class NeuralNet{
                 } else {
                     A.cols = neurons[i-1];
                 }
-                A = fill_data(A);
+                A = fill_rand_data(A);
                 this->weights[i] = A;
                 this->biases[i] = vector<double>(neurons[i], 0);
             }
@@ -109,6 +110,30 @@ class NeuralNet{
 
 };
 
+
+template <typename T>
+Matrix fill_matrix(const vector<vector<T>> &a){
+    static_assert(is_arithmetic_v<T>, "fill_matrix requires numeric type");
+    Matrix A;
+    A.rows = a.size();
+    A.cols = a[0].size();
+
+    for (int i = 0; i < A.rows; i++){
+        for (int j = 0; j < A.cols; j++){
+            A.data.push_back(static_cast<double>(a[i][j]));
+        }
+    }
+    return A;
+}
+
+Matrix normalize(const Matrix &A, double factor){
+    Matrix norm = A;
+    for (auto &x : norm.data){
+        x /= factor;
+    }
+    return norm;
+}
+
 Matrix mat_create(const vector<vector<double>> &input){
     Matrix A;
     int m = input.size();
@@ -124,7 +149,7 @@ Matrix mat_create(const vector<vector<double>> &input){
     return A;
 }   
 
-Matrix digit_one_hot_encoding(const vector<double> &input, int desired_size=10){
+Matrix digit_one_hot_encoding(const vector<uint8_t> &input, int desired_size=10){
     Matrix A;
     int m = input.size();
     A.rows = m;
@@ -266,20 +291,23 @@ Matrix make_relu_pred(const Matrix &W, const Matrix &X, const vector<double> b){
 }
 
 Matrix make_softmax_pred(const Matrix &W, const Matrix &X, const vector<double> b){
-    int m = W.rows;
+    int m = X.rows;
+    int n = W.rows;
     
-    Matrix softmax_pred = make_lin_pred(W, X, b);
-    double den = 0.0;
+    Matrix Z = make_lin_pred(W, X, b);
+    
 
     for (int i = 0; i < m; i++){
-        den += exp(softmax_pred.data[i]);
+        double den = 0.0;
+        for (int j = 0; j < n; j++){
+            den += exp(Z.data[i * n + j]);
+        }
+        for (int k = 0; k < n; k++){
+            Z.data[i * n + k] = exp(Z.data[i * n + k]) / den;
+        }
     }
 
-    for (int i = 0; i < m; i++){
-        softmax_pred.data[i] /= den; 
-    }
-
-    return softmax_pred;
+    return Z; 
 }
 
 vector<double> vec_mul(const vector<double> &b, const double scalar){
@@ -328,37 +356,36 @@ double bce_cost(Matrix pred, Matrix Y){
 }
 
 double ce_cost(const Matrix &pred, const Matrix &Y){
-    Matrix log_p = pred;
+    double loss = 0.0;
 
-    for (auto &a : log_p.data){
-        a = log(a);
+    for (int i = 0; i < (int)pred.len(); i++){
+        loss += Y.data[i] * log(pred.data[i] + 1e-12);
     }
 
-    double res = mat_mul(transpose(Y), log_p).data[0];
-    return -res / Y.rows;
+    return -loss / Y.rows;
 } 
 
 
-pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, vector<double> b, const Matrix &Y, const string model){
-    Matrix err;
-    if (model == "lin"){
-        err = mat_subtract(make_lin_pred(W, X, b), Y);
-    } else if (model == "sig"){
-        err = mat_subtract(make_sig_pred(W, X, b), Y);
-    }
-    Matrix dW = mat_mul(transpose(err), X);
+// pair<Matrix, double> compute_gradient(Matrix &W, const Matrix &X, vector<double> b, const Matrix &Y, const string model){
+//     Matrix err;
+//     if (model == "lin"){
+//         err = mat_subtract(make_lin_pred(W, X, b), Y);
+//     } else if (model == "sig"){
+//         err = mat_subtract(make_sig_pred(W, X, b), Y);
+//     }
+//     Matrix dW = mat_mul(transpose(err), X);
 
-    for (double &a : dW.data){
-        a /= X.rows;
-    }
+//     for (double &a : dW.data){
+//         a /= X.rows;
+//     }
 
-    double db = 0;
-    for (double x : err.data){
-        db += x;
-    }
-    db /= X.rows;
-    return {dW, db};
-}
+//     double db = 0;
+//     for (double x : err.data){
+//         db += x;
+//     }
+//     db /= X.rows;
+//     return {dW, db};
+// }
 
 pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_prev){    
     Matrix dW = mat_mul(transpose(dZ), A_prev);
@@ -464,77 +491,88 @@ void backward_nn(NeuralNet &NN, const Matrix &Y, double alpha=0.01){
     }
 }
 
-void train_neural_net(NeuralNet &NN, const Matrix &X, const Matrix &Y, double alpha=0.01, int num_epochs=250){
+void train_neural_net(NeuralNet &NN, const Matrix &X, const Matrix &Y, int batch_size = 50, double alpha=0.01, int num_epochs=10){
     int num_layers = NN.get_num_layers();
+    int training_rows = X.rows;
     string ll_activation = NN.get_activation(num_layers - 1);
 
+    Matrix X_batch, Y_batch;
+    X_batch.rows = batch_size;
+    Y_batch.rows = batch_size;
+    X_batch.cols = X.cols;
+    Y_batch.cols = Y.cols;
+
+
+
     for (int i = 0; i < num_epochs; i++){
-        Matrix pred = forward_nn(NN, X);
-        // print_mat(pred);
-        // cout << '\n';
-        if ((i + 1) % (num_epochs / 500) == 0){
-            cout << "Cost at epoch " << i+1 << ": ";
-            if (ll_activation == "lin" || ll_activation == "relu"){
-                cout << mse_cost(pred, Y);
-            } else if (ll_activation == "sig"){
-                cout << bce_cost(pred, Y);
-            } else if (ll_activation == "softmax"){
-                cout << ce_cost(pred, Y);
+        for (int j = 0; j < (training_rows / batch_size); j++){
+            int start = j * batch_size;
+
+            X_batch.data.assign(X.data.begin() + start * X.cols, X.data.begin() + (start + batch_size) * X.cols);
+            Y_batch.data.assign(Y.data.begin() + start * Y.cols, Y.data.begin() + (start + batch_size) * Y.cols);
+            Matrix pred = forward_nn(NN, X_batch);
+            if ((i + 1) % (num_epochs / 3) == 0){
+                cout << "Cost at epoch " << i+1 << ": ";
+                if (ll_activation == "lin" || ll_activation == "relu"){
+                    cout << mse_cost(pred, Y_batch);
+                } else if (ll_activation == "sig"){
+                    cout << bce_cost(pred, Y_batch);
+                } else if (ll_activation == "softmax"){
+                    cout << ce_cost(pred, Y_batch);
+                }
+                cout << '\n';
             }
-            cout << '\n';
-        }
-        backward_nn(NN, Y, alpha);
+            backward_nn(NN, Y_batch, alpha);
     }
+ }
+        
 }
 
 
 int main(){
 
-    Matrix X = mat_create({
-    { 2,  5,  7, 11},
-    { 3,  6,  8, 12},
-    { 4,  7,  9, 13},
-    { 5,  8, 10, 14},
-    { 6,  9, 11, 15},
-    { 7, 10, 12, 16},
-    { 8, 11, 13, 17},
-    { 9, 12, 14, 18},
-    {10, 13, 15, 19},
-    {11, 14, 16, 20},
-});
 
-Matrix Y = mat_create({
-    {1},
-    {1},
-    {1},
-    {1},
-    {1},
-    {0},
-    {0},
-    {0},
-    {0},
-    {0},
-});
+    MNISTImages train_images = read_mnist_images("/Users/mehinhome/dev/algo/fun/train-images.idx3-ubyte");
+    vector<uint8_t> train_labels = read_mnist_labels("/Users/mehinhome/dev/algo/fun/train-labels.idx1-ubyte");
+    
 
-    Y = digit_one_hot_encoding(Y.data, 10);
+    cout << train_images.images.size() << ' ' << train_labels.size() << "\n";
+    Matrix Y = digit_one_hot_encoding(train_labels, 10);
 
-    // pair<Matrix, double> p = gradient_descent(W, X, b, Y, "lin");
-    vector<int> neurons = {3, 3, 10};
-    vector<string> activations = {"relu", "relu", "softmax"};
+    cout << Y.rows << ' ' << Y.cols << '\n'; 
+    Matrix X = fill_matrix(train_images.images);
+    X = normalize(X, 255.0);
+    cout << X.rows << ' ' << X.cols << '\n';
 
-    NeuralNet nn(3, neurons, activations, X);
+    // Matrix X_small;
+    // X_small.rows = 100;
+    // X_small.cols = X.cols;
+    // X_small.data.assign(X.data.begin(), X.data.begin() + 100 * X.cols);
 
-    train_neural_net(nn, X, Y, 0.01, 500);
+    // Matrix Y_small;
+    // Y_small.rows = 100;
+    // Y_small.cols = Y.cols;
+    // Y_small.data.assign(Y.data.begin(), Y.data.begin() + 100 * Y.cols);
 
-    for (int i = 0; i < (int)neurons.size(); i++){
-        print_mat(nn.get_weights(i));
-        cout << '\n';
-        vector<double> bias = nn.get_biases(i);
-        for (int i = 0; i < (int)bias.size(); i++){
-            cout << bias[i] << '\n';
-        }
-        cout << '\n';
-    }
+
+
+
+    // pair<Matrix, double> p = gradient_descent(Wc, X, b, Y, "lin");
+    vector<int> neurons = {784, 128, 64, 10};
+    vector<string> activations = {"relu", "relu", "relu", "softmax"};
+    NeuralNet nn(4, neurons, activations, X);
+    
+    train_neural_net(nn, X, Y, 200, 0.01, 3);
+
+    // for (int i = 0; i < (int)neurons.size(); i++){
+    //     print_mat(nn.get_weights(i));
+    //     cout << '\n';
+    //     vector<double> bias = nn.get_biases(i);
+    //     for (int i = 0; i < (int)bias.size(); i++){
+    //         cout << bias[i] << '\n';
+    //     }
+    //     cout << '\n';
+    // }
 
     // Matrix W;
     // W.rows = 1;

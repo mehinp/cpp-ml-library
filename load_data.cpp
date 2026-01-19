@@ -74,3 +74,8 @@ void save_pgm(const vector<uint8_t> img, const string& filename, int rows = 28, 
         out.write(reinterpret_cast<char*>(&pixel), 1);
     }
 }
+
+// int main(){
+//     vector<uint8_t> img = read_mnist_images("/Users/mehinhome/dev/algo/fun/train-images.idx3-ubyte").images[0];
+//     save_pgm(img, "first_image.pgm");
+// }
