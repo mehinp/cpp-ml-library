@@ -1,5 +1,7 @@
 .vscode
 ./build
 *.out
+*.pgm
+*-ubyte
 main.dSYM/Contents
 main.dsYm

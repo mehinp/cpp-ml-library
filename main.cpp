@@ -1,4 +1,5 @@
 #include <bits/stdc++.h>
+#include "load_data.cpp"
 using namespace std;
 
 struct Matrix{
@@ -122,6 +123,21 @@ Matrix mat_create(const vector<vector<double>> &input){
     }
     return A;
 }   
+
+Matrix digit_one_hot_encoding(const vector<double> &input, int desired_size=10){
+    Matrix A;
+    int m = input.size();
+    A.rows = m;
+    A.cols = desired_size;
+
+
+    A.data.resize(m*desired_size, 0.0);
+    for (int i = 0; i < m; i++){
+        A.data[i * desired_size + input[i]] = 1.0;
+    }
+
+    return A;
+}
 
 Matrix transpose(const Matrix &A){
     Matrix T;
@@ -249,6 +265,23 @@ Matrix make_relu_pred(const Matrix &W, const Matrix &X, const vector<double> b){
     return relu_pred;
 }
 
+Matrix make_softmax_pred(const Matrix &W, const Matrix &X, const vector<double> b){
+    int m = W.rows;
+    
+    Matrix softmax_pred = make_lin_pred(W, X, b);
+    double den = 0.0;
+
+    for (int i = 0; i < m; i++){
+        den += exp(softmax_pred.data[i]);
+    }
+
+    for (int i = 0; i < m; i++){
+        softmax_pred.data[i] /= den; 
+    }
+
+    return softmax_pred;
+}
+
 vector<double> vec_mul(const vector<double> &b, const double scalar){
     vector<double> out = b;
     for (double &x : out){
@@ -302,7 +335,7 @@ double ce_cost(const Matrix &pred, const Matrix &Y){
     }
 
     double res = mat_mul(transpose(Y), log_p).data[0];
-    return res / Y.rows;
+    return -res / Y.rows;
 } 
 
 
@@ -370,6 +403,8 @@ Matrix forward_nn(NeuralNet &NN, const Matrix &X){
             pred = make_sig_pred(weights, prev, bias);
         } else if (activation == "relu"){
             pred = make_relu_pred(weights, prev, bias);
+        } else if (activation == "softmax"){
+            pred = make_softmax_pred(weights, prev, bias);
         }
         NN.set_pred(i, pred); 
         prev = pred;
@@ -481,14 +516,14 @@ Matrix Y = mat_create({
     {0},
 });
 
+    Y = digit_one_hot_encoding(Y.data, 10);
 
     // pair<Matrix, double> p = gradient_descent(W, X, b, Y, "lin");
-    vector<int> neurons = {3, 1};
+    vector<int> neurons = {3, 3, 10};
     vector<string> activations = {"relu", "relu", "softmax"};
 
-    NeuralNet nn(2, neurons, activations, X);
+    NeuralNet nn(3, neurons, activations, X);
 
-    
     train_neural_net(nn, X, Y, 0.01, 500);
 
     for (int i = 0; i < (int)neurons.size(); i++){
