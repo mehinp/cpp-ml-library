@@ -75,7 +75,13 @@ void save_pgm(const vector<uint8_t> img, const string& filename, int rows = 28, 
     }
 }
 
+void show_image(const string &path){
+    string cmd = "imgcat -W 100px " + path;
+    system(cmd.c_str());
+    this_thread::sleep_for(chrono::milliseconds(300));
+}
+
 // int main(){
-//     vector<uint8_t> img = read_mnist_images("/Users/mehinhome/dev/algo/fun/t10k-images.idx3-ubyte").images[6554];
-//     save_pgm(img, "6554.pgm");
+//     vector<uint8_t> img = read_mnist_images("./data/t10k-images.idx3-ubyte").images[4615];
+//     save_pgm(img, "./images/4615.pgm");
 // }

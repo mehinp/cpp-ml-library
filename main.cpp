@@ -483,6 +483,7 @@ void train_neural_net(NeuralNet &NN, const Matrix &X_train, const Matrix &Y_trai
 
     for (int i = 0; i < num_epochs; i++){
         double total_cost = 0.0;
+        cout << '\n';
         for (int j = 0; j < (training_rows / batch_size); j++){
             int start = j * batch_size;
 
@@ -492,19 +493,22 @@ void train_neural_net(NeuralNet &NN, const Matrix &X_train, const Matrix &Y_trai
 
             cout << "Avg cost at epoch " << i+1 << ", batch " << j+1 << "/" << training_rows/batch_size << ": ";
             if (ll_activation == "lin" || ll_activation == "relu"){
-                cout << mse_cost(pred, Y_batch);
+                total_cost += mse_cost(pred, Y_batch);
+                cout << total_cost / (j+1); 
             } else if (ll_activation == "sig"){
-                cout << bce_cost(pred, Y_batch);
+                total_cost += bce_cost(pred, Y_batch);
+                cout << total_cost / (j+1);
             } else if (ll_activation == "softmax"){
                 total_cost += ce_cost(pred, Y_batch);
                 cout << total_cost / (j+1);
             }
-            cout << '\n';
+            cout << '\r';
+            cout.flush();
             backward_nn(NN, Y_batch, alpha);
         }
     }
 
-    cout << '\n';
+    cout << "\n\n";
 }
 
 void test_neural_net(NeuralNet &NN, const Matrix &X_test, const Matrix &Y_test){
@@ -516,7 +520,9 @@ void test_neural_net(NeuralNet &NN, const Matrix &X_test, const Matrix &Y_test){
     double total_correct_confidence = 0.0;
     double total_incorrect_confidence = 0.0;
 
-    map<int, int> incorrect_freq;
+    map<int, double> incorrect_freq;
+    map<int, double> appearance_freq;
+    pair<int, double> max_wrong = {0, 0.0};
 
     for (int i = 0; i < m; i++){
         int mx_pred_idx = 0;
@@ -527,14 +533,19 @@ void test_neural_net(NeuralNet &NN, const Matrix &X_test, const Matrix &Y_test){
                 mx_pred_idx = j;
                 mx_pred = pred.data[i * n + j];
             }
-            if (Y_test.data[i * n + j] >= 0.98){
+            if (Y_test.data[i * n + j] >= 0.99){
                 mx_actual_idx = j;
             }
         }
+        appearance_freq[mx_actual_idx]++;
         if (mx_pred_idx == mx_actual_idx){      
             correct++;
             total_correct_confidence += mx_pred;
         } else {
+            if (mx_pred > max_wrong.second){
+                max_wrong.first = i;
+                max_wrong.second = mx_pred;
+            }
             incorrect_freq[mx_pred_idx]++;
             total_incorrect_confidence += mx_pred;
         }
@@ -544,28 +555,57 @@ void test_neural_net(NeuralNet &NN, const Matrix &X_test, const Matrix &Y_test){
     cout << "Average correct confidence:  " << total_correct_confidence / correct << '\n';
     cout << "Average incorrect confidence: " << total_incorrect_confidence / (m - correct) << "\n\n"; 
 
-    // for (auto p : incorrect_freq){
-    //     cout << p.first << ' ' << p.second << ' ';
-    // }
+    for (int i = 0; i < (int)incorrect_freq.size(); i++){
+        cout << i << " error pct: " << incorrect_freq[i] << "/" << appearance_freq[i];
 
-    // cout << "\n\n";
+        cout << " (" << (incorrect_freq[i] / appearance_freq[i]) * 100 << "%)" << '\n';
+    }
+
+    cout << '\n';
 }
 
 void test_single_digit(NeuralNet &NN, const Matrix &X_test){
     Matrix pred = forward_nn(NN, X_test);
 
-    cout << "Prediction distribution:" << '\n';
+    cout << "Prediction distribution: " << '\n';
     print_mat(pred);
 }
 
+void test_range_digits(NeuralNet &NN, const Matrix &X_test, int start_idx, int end_idx){
+    int m = X_test.rows;
+    int n = X_test.cols;
+
+
+    if (start_idx < 0 || end_idx >= m){
+        throw runtime_error("Invalid chocie of indices");
+    }
+
+    Matrix X_test_single;
+    X_test_single.rows = 1;
+    X_test_single.cols = X_test.cols;
+    X_test_single.data.resize(X_test.len());
+
+    for (int i = start_idx; i <= end_idx; i++){
+        for (int j = 0; j < n; j++){
+            X_test_single.data[j] = X_test.data[i * n + j];
+        }
+        vector<uint8_t> img = read_mnist_images("data/t10k-images.idx3-ubyte").images[i];
+        string img_path = "./images/" + to_string(i) + ".pgm"; 
+        save_pgm(img, img_path);
+        show_image(img_path);
+        test_single_digit(NN, X_test_single);
+
+        cout << "\n\n";
+    }
+}
 
 int main(){
 
-    MNISTImages train_images = read_mnist_images("train-images.idx3-ubyte");
-    vector<uint8_t> train_labels = read_mnist_labels("train-labels.idx1-ubyte");
+    MNISTImages train_images = read_mnist_images("./data/train-images.idx3-ubyte");
+    vector<uint8_t> train_labels = read_mnist_labels("./data/train-labels.idx1-ubyte");
 
-    MNISTImages test_images = read_mnist_images("t10k-images.idx3-ubyte");
-    vector<uint8_t> test_labels = read_mnist_labels("t10k-labels.idx1-ubyte");
+    MNISTImages test_images = read_mnist_images("./data/t10k-images.idx3-ubyte");
+    vector<uint8_t> test_labels = read_mnist_labels("./data/t10k-labels.idx1-ubyte");
     
 
     Matrix Y_train = digit_one_hot_encoding(train_labels, 10);
@@ -577,60 +617,14 @@ int main(){
     X_train = normalize(X_train, 255.0);
     X_test = normalize(X_test, 255.0);
 
-    // Matrix X_small;
-    // X_small.rows = 100;
-    // X_small.cols = X.cols;
-    // X_small.data.assign(X.data.begin(), X.data.begin() + 100 * X.cols);
 
-    // Matrix Y_small;
-    // Y_small.rows = 100;
-    // Y_small.cols = Y.cols;
-    // Y_small.data.assign(Y.data.begin(), Y.data.begin() + 100 * Y.cols);
-
-
-
-
-    // pair<Matrix, double> p = gradient_descent(Wc, X, b, Y, "lin");
     vector<int> neurons = {128, 10};
     vector<string> activations = {"relu", "softmax"};
     NeuralNet nn(2, neurons, activations, X_train);
     
-    train_neural_net(nn, X_train, Y_train, 200, 0.05, 3);
+    train_neural_net(nn, X_train, Y_train, 200, 0.1, 3);
     test_neural_net(nn, X_test, Y_test);
 
-
-    Matrix X_test_single;
-    X_test_single.rows = 1;
-    X_test_single.cols = X_test.cols;
-
-    X_test_single.data.resize(X_test_single.len());
-
-    for (int j = 0; j < X_test_single.cols; j++){
-        X_test_single.data[j] = X_test.data[6554 * X_test_single.cols + j];
-    }
-
-    test_single_digit(nn, X_test_single);
-
-    // for (int i = 0; i < (int)neurons.size(); i++){
-    //     print_mat(nn.get_weights(i));
-    //     cout << '\n';
-    //     vector<double> bias = nn.get_biases(i);
-    //     for (int i = 0; i < (int)bias.size(); i++){
-    //         cout << bias[i] << '\n';
-    //     }
-    //     cout << '\n';
-    // }
-
-    // Matrix W;
-    // W.rows = 1;
-    // W.cols = 4;
-    // for (int i = 0; i < (int)W.len(); i++){
-    //     W.data[i] = 1;
-    // }
-
-    // vector<double> b = {0};
-
-    // auto p = gradient_descent(W, X, b, Y, "sig", 0.05, 500);
-
+    test_range_digits(nn, X_test, 600, 610);
 
 }

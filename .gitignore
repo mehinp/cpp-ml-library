@@ -3,5 +3,7 @@
 *.out
 *.pgm
 *-ubyte
+./images
+./data
 main.dSYM/Contents
 main.dsYm
