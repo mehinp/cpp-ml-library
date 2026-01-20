@@ -171,9 +171,9 @@ Matrix transpose(const Matrix &A){
     T.rows = rows;
     T.cols = cols;
 
-    for (int i = 0; i < rows; i++){
-        for (int j = i; j < (int)T.len(); j+=rows){
-            T.data.push_back(A.data[j]);
+    for (int i = 0; i < T.rows; i++){
+        for (int j = 0; j < T.cols; j++){
+            T.data.push_back(A.data[j * T.rows + i]);
         }
     }
 
@@ -384,7 +384,6 @@ pair<Matrix, vector<double>> compute_gradient(const Matrix &dZ, const Matrix &A_
         db[j] /= m;
     }
 
-  
     return {dW, db};
 }
 
@@ -522,7 +521,6 @@ void test_neural_net(NeuralNet &NN, const Matrix &X_test, const Matrix &Y_test){
 
     map<int, double> incorrect_freq;
     map<int, double> appearance_freq;
-    pair<int, double> max_wrong = {0, 0.0};
 
     for (int i = 0; i < m; i++){
         int mx_pred_idx = 0;
@@ -542,10 +540,6 @@ void test_neural_net(NeuralNet &NN, const Matrix &X_test, const Matrix &Y_test){
             correct++;
             total_correct_confidence += mx_pred;
         } else {
-            if (mx_pred > max_wrong.second){
-                max_wrong.first = i;
-                max_wrong.second = mx_pred;
-            }
             incorrect_freq[mx_pred_idx]++;
             total_incorrect_confidence += mx_pred;
         }
@@ -626,5 +620,4 @@ int main(){
     test_neural_net(nn, X_test, Y_test);
 
     test_range_digits(nn, X_test, 600, 610);
-
 }
