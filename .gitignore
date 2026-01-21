@@ -8,3 +8,4 @@
 .DS_Store
 main.dSYM/Contents
 main.dsYm
+mnist.nn

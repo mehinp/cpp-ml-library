@@ -33,5 +33,8 @@ class NeuralNet{
         void test_neural_net(const Matrix &X_test, const Matrix &Y_test);
         void test_single_digit(const Matrix &X_test);
         void test_range_digits(const Matrix &X_test, int start_idx, int end_idx);
-
+        void save_matrix(std::ofstream &out, const Matrix &M);
+        Matrix load_matrix(std::ifstream &in);
+        void save(const std::string &path);
+        void load(const std::string &path);
 };

@@ -26,9 +26,15 @@ int main(){
     vector<int> neurons = {128, 10};
     vector<string> activations = {"relu", "softmax"};
     NeuralNet nn(2, neurons, activations, X_train);
-    
-    nn.train_neural_net(X_train, Y_train, 200, 0.1, 3);
-    nn.test_neural_net(X_test, Y_test);
 
+    if (filesystem::exists("mnist.nn")) {
+        nn.load("mnist.nn");
+        cout << "Loaded pretrained model" << '\n';
+    } else {
+        nn.train_neural_net(X_train, Y_train, 200, 0.1, 3);
+        nn.save("mnist.nn");
+    }
+    
+    nn.test_neural_net(X_test, Y_test);
     nn.test_range_digits(X_test, 600, 610);
 }

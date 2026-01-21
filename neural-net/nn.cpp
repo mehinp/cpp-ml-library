@@ -284,3 +284,79 @@ void NeuralNet::test_range_digits(const Matrix &X_test, int start_idx, int end_i
         cout << "\n\n";
     }
 }
+
+void NeuralNet::save_matrix(std::ofstream &out, const Matrix &M) {
+    out.write((char*)&M.rows, sizeof(int));
+    out.write((char*)&M.cols, sizeof(int));
+    out.write((char*)M.data.data(), M.data.size() * sizeof(double));
+}
+
+Matrix NeuralNet::load_matrix(std::ifstream &in) {
+    Matrix M;
+    in.read((char*)&M.rows, sizeof(int));
+    in.read((char*)&M.cols, sizeof(int));
+    M.data.resize(M.rows * M.cols);
+    in.read((char*)M.data.data(), M.data.size() * sizeof(double));
+    return M;
+}
+
+
+void NeuralNet::save(const string &path){
+    std::ofstream out(path, std::ios::binary);
+    if (!out) throw std::runtime_error("Could not open file");
+
+
+    out.write((char*)&num_layers, sizeof(int));
+
+    for (int i = 0; i < num_layers; i++) {
+        int neurons = details[i].first;
+        int len = details[i].second.size();
+
+        out.write((char*)&neurons, sizeof(int));
+        out.write((char*)&len, sizeof(int));
+        out.write(details[i].second.data(), len);
+    }
+
+    for (int i = 0; i < num_layers; i++) {
+        save_matrix(out, weights[i]);
+
+        int bsz = biases[i].size();
+        out.write((char*)&bsz, sizeof(int));
+        out.write((char*)biases[i].data(), bsz * sizeof(double));
+    }
+
+    out.close();
+}
+
+void NeuralNet::load(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("Model file not found");
+
+    in.read((char*)&num_layers, sizeof(int));
+
+    details.clear();
+    weights.clear();
+    biases.clear();
+
+    for (int i = 0; i < num_layers; i++) {
+        int neurons, len;
+        in.read((char*)&neurons, sizeof(int));
+        in.read((char*)&len, sizeof(int));
+
+        std::string act(len, ' ');
+        in.read(&act[0], len);
+
+        details[i] = {neurons, act};
+    }
+
+    for (int i = 0; i < num_layers; i++) {
+        weights[i] = load_matrix(in);
+
+        int bsz;
+        in.read((char*)&bsz, sizeof(int));
+        biases[i].resize(bsz);
+        in.read((char*)biases[i].data(), bsz * sizeof(double));
+    }
+
+    in.close();
+}
