@@ -2,7 +2,7 @@
 #include "../matrix-func/matrix.h"
 #include "nn.h"
 #include "../gradients/grads.h"
-#include "../load_data.cpp"
+#include "../load_data.h"
 using namespace std;
 
 NeuralNet::NeuralNet(int num_layers, vector<int> &neurons, vector<string> &activations, Matrix &X) {
@@ -23,7 +23,7 @@ NeuralNet::NeuralNet(int num_layers, vector<int> &neurons, vector<string> &activ
         i == 0 ? A.cols = X.cols : A.cols = neurons[i-1];
         A = fill_rand_data(A);
         this->weights[i] = A;
-        this->biases[i] = vector<double>(neurons[i], 0);
+        this->biases[i] = vector<double>(neurons[i], 0.0);
     }
 }
 
@@ -47,7 +47,7 @@ int NeuralNet::get_num_neurons(int index) const {
 }
 
 void NeuralNet::set_weights(int index, Matrix &new_weights){
-    this->weights.at(index) = new_weights;
+    this->weights[index] = new_weights;
 }
 
 string NeuralNet::get_activation(int index) const {
@@ -59,11 +59,11 @@ vector<double> NeuralNet::get_biases(int index) const {
 }
 
 void NeuralNet::set_biases(int index, vector<double> &new_biases) {
-    this->biases.at(index) = new_biases;
+    this->biases[index] = new_biases;
 }
 
 void NeuralNet::set_pred(int index, const Matrix &P) {
-    this->preds.at(index) = P;
+    this->preds[index] = P;
 }
 
 Matrix NeuralNet::get_pred(int index) const {
@@ -71,7 +71,7 @@ Matrix NeuralNet::get_pred(int index) const {
 }
 
 void NeuralNet::set_input(int index, const Matrix &I) {
-    this->inputs.at(index) = I;
+    this->inputs[index] = I;
 }
 
 Matrix NeuralNet::get_input(int index) const {
@@ -107,7 +107,7 @@ Matrix NeuralNet::forward_nn(const Matrix &X){
     return prev;
 }
 
-void NeuralNet::backward_nn(const Matrix &Y, double alpha=0.01){
+void NeuralNet::backward_nn(const Matrix &Y, double alpha){
     int m = get_num_layers();
     Matrix W_next; 
     Matrix A; 
@@ -159,7 +159,7 @@ void NeuralNet::backward_nn(const Matrix &Y, double alpha=0.01){
     }
 }
 
-void NeuralNet::train_neural_net(const Matrix &X_train, const Matrix &Y_train, int batch_size=100, double alpha=0.01, int num_epochs=5){
+void NeuralNet::train_neural_net(const Matrix &X_train, const Matrix &Y_train, int batch_size, double alpha, int num_epochs){
     int num_layers = get_num_layers();
     int training_rows = X_train.rows;
     string ll_activation = get_activation(num_layers - 1);
@@ -275,11 +275,11 @@ void NeuralNet::test_range_digits(const Matrix &X_test, int start_idx, int end_i
         for (int j = 0; j < n; j++){
             X_test_single.data[j] = X_test.data[i * n + j];
         }
-        vector<uint8_t> img = read_mnist_images("data/t10k-images.idx3-ubyte").images[i];
+        vector<uint8_t> img = read_mnist_images("./mnist-data/t10k-images.idx3-ubyte").images[i];
         string img_path = "./images/" + to_string(i) + ".pgm"; 
         save_pgm(img, img_path);
         show_image(img_path);
-        test_single_digit(NN, X_test_single);
+        test_single_digit(X_test_single);
 
         cout << "\n\n";
     }

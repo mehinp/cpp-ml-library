@@ -1,4 +1,5 @@
 #include <bits/stdc++.h>
+#include "load_data.h"
 using namespace std;
 
 uint32_t read_be_uint32(ifstream& file) {
@@ -7,12 +8,6 @@ uint32_t read_be_uint32(ifstream& file) {
     return __builtin_bswap32(value); 
 }
 
-struct MNISTImages{
-    uint32_t num_images;
-    uint32_t rows;
-    uint32_t cols;
-    vector<vector<uint8_t>> images;
-};
 
 MNISTImages read_mnist_images(const string &path){
     ifstream file(path, ios::binary);
@@ -66,7 +61,7 @@ vector<uint8_t> read_mnist_labels(const string &path){
 }
 
 
-void save_pgm(const vector<uint8_t> img, const string& filename, int rows = 28, int cols = 28) {
+void save_pgm(const vector<uint8_t> img, const string& filename, int rows, int cols) {
     ofstream out(filename, ios::binary);
     out << "P5\n" << cols << " " << rows << "\n255\n";
 
@@ -81,7 +76,4 @@ void show_image(const string &path){
     this_thread::sleep_for(chrono::milliseconds(300));
 }
 
-// int main(){
-//     vector<uint8_t> img = read_mnist_images("./data/t10k-images.idx3-ubyte").images[4615];
-//     save_pgm(img, "./images/4615.pgm");
-// }
+

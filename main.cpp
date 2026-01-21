@@ -1,5 +1,6 @@
 #include <bits/stdc++.h>
-#include "load_data.cpp"
+#include "load_data.h"
+#include "./neural-net/nn.h"
 using namespace std;
 
 
@@ -26,8 +27,8 @@ int main(){
     vector<string> activations = {"relu", "softmax"};
     NeuralNet nn(2, neurons, activations, X_train);
     
-    train_neural_net(nn, X_train, Y_train, 200, 0.1, 3);
-    test_neural_net(nn, X_test, Y_test);
+    nn.train_neural_net(X_train, Y_train, 200, 0.1, 3);
+    nn.test_neural_net(X_test, Y_test);
 
-    test_range_digits(nn, X_test, 600, 610);
+    nn.test_range_digits(X_test, 600, 610);
 }

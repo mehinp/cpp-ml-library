@@ -29,7 +29,7 @@ class NeuralNet{
         Matrix get_input(int index) const;
         Matrix forward_nn(const Matrix &X);
         void backward_nn(const Matrix &Y, double alpha=0.01);
-        void train_neural_net(const Matrix &X_train, const Matrix &Y_train, int batch_size=100, double alpha=0.01, int num_epochs=5);
+        void train_neural_net(const Matrix &X_train, const Matrix &Y_train, int batch_size=200, double alpha=0.01, int num_epochs=5);
         void test_neural_net(const Matrix &X_test, const Matrix &Y_test);
         void test_single_digit(const Matrix &X_test);
         void test_range_digits(const Matrix &X_test, int start_idx, int end_idx);

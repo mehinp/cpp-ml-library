@@ -12,7 +12,21 @@ struct Matrix{
 
 Matrix fill_rand_data(Matrix &A);
 template <typename T>
-Matrix fill_matrix(const std::vector<std::vector<T>> &a);
+Matrix fill_matrix(const std::vector<std::vector<T>>& a) {
+    static_assert(std::is_arithmetic_v<T>, "fill_matrix requires numeric type");
+
+    Matrix A;
+    A.rows = a.size();
+    A.cols = a[0].size();
+
+    A.data.reserve(A.rows * A.cols);
+    for (int i = 0; i < A.rows; i++) {
+        for (int j = 0; j < A.cols; j++) {
+            A.data.push_back(static_cast<double>(a[i][j]));
+        }
+    }
+    return A;
+}
 Matrix normalize(const Matrix &A, double factor);
 Matrix mat_create(const std::vector<std::vector<double>> &input);
 Matrix digit_one_hot_encoding(const std::vector<uint8_t> &input, int desired_size=10);

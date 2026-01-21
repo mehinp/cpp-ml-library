@@ -1,6 +1,6 @@
 #pragma once
 #include <bits/stdc++.h>
-#include "../matrix.h"
+#include "../matrix-func/matrix.h"
 
 Matrix make_lin_pred(const Matrix &W, const Matrix &X, const std::vector<double> b);
 Matrix make_sig_pred(const Matrix &W, const Matrix &X, const std::vector<double> b);

@@ -13,21 +13,6 @@ Matrix fill_rand_data(Matrix &A){
     return A;
 }
 
-template <typename T>
-Matrix fill_matrix(const vector<vector<T>> &a){
-    static_assert(is_arithmetic_v<T>, "fill_matrix requires numeric type");
-    Matrix A;
-    A.rows = a.size();
-    A.cols = a[0].size();
-
-    for (int i = 0; i < A.rows; i++){
-        for (int j = 0; j < A.cols; j++){
-            A.data.push_back(static_cast<double>(a[i][j]));
-        }
-    }
-    return A;
-}
-
 Matrix normalize(const Matrix &A, double factor){
     Matrix norm = A;
     for (auto &x : norm.data){
@@ -51,7 +36,7 @@ Matrix mat_create(const vector<vector<double>> &input){
     return A;
 }   
 
-Matrix digit_one_hot_encoding(const vector<uint8_t> &input, int desired_size=10){
+Matrix digit_one_hot_encoding(const vector<uint8_t> &input, int desired_size){
     Matrix A;
     int m = input.size();
     A.rows = m;
